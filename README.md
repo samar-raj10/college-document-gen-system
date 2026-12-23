@@ -115,7 +115,7 @@ System roles are protected from rename/delete in the Admin Dashboard, while cust
 5. Environment variables:
    - `MONGO_URI`
    - `JWT_SECRET`
-   - `CLIENT_URL` (your frontend URL)
+   - `CLIENT_URL` (your frontend origin; `http://localhost:5173` is also allowed for local development)
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the initial admin seed when no admin exists
    - `ADMIN_NAME` and `ADMIN_DEPARTMENT` (optional)
    - `PORT` (Render sets this automatically)
@@ -128,6 +128,8 @@ System roles are protected from rename/delete in the Admin Dashboard, while cust
 4. Publish directory: `dist`
 5. Environment variable:
    - `VITE_API_URL` = your Render backend URL + `/api`
+
+The client also adds `/api` when `VITE_API_URL` is set to the backend origin without a path.
 
 ## Production Notes
 

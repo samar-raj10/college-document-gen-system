@@ -15,7 +15,10 @@ connectDB().then(async () => {
 });
 
 const app = express();
-app.use(cors({ origin: [process.env.CLIENT_URL || "*" ]}));
+const allowedOrigins = process.env.CLIENT_URL
+  ? [process.env.CLIENT_URL, "http://localhost:5173"]
+  : "*";
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 app.get("/api/health", (req, res) => res.json({ message: "Server running" }));
