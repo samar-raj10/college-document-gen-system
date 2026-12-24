@@ -1,25 +1,41 @@
+const path = require("path");
+const dotenv = require("dotenv");
+dotenv.config({ path: path.join(__dirname, ".env") });
+
 const express = require("express");
 const cors = require("cors");
-const dotenv = require("dotenv");
+const { rateLimit } = require("express-rate-limit");
 const connectDB = require("./config/db");
 const authRoutes = require("./routes/authRoutes");
 const requestRoutes = require("./routes/requestRoutes");
 const adminRoutes = require("./routes/adminRoutes");
 const { seedInitialAdmin } = require("./utils/seedAdmin");
 const { seedSystemRoles } = require("./utils/roleService");
+const { initializeCache } = require("./utils/cache");
 
-dotenv.config();
+initializeCache();
 connectDB().then(async () => {
   await seedSystemRoles();
   await seedInitialAdmin();
 });
 
 const app = express();
+app.set("trust proxy", 1);
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Too many requests. Please try again later." },
+});
+
 const allowedOrigins = process.env.CLIENT_URL
   ? [process.env.CLIENT_URL, "http://localhost:5173"]
   : "*";
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
+app.use("/api", apiLimiter);
 
 app.get("/api/health", (req, res) => res.json({ message: "Server running" }));
 app.use("/api/auth", authRoutes);

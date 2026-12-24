@@ -7,6 +7,7 @@ A full-stack web application where students request official college documents a
 - **Frontend:** React.js + Vite + Tailwind CSS
 - **Backend:** Node.js + Express.js
 - **Database:** MongoDB with Mongoose
+- **Cache:** Upstash Redis (optional; dashboard/feed and authenticated-user reads use a 30-second cache)
 - **Auth:** JWT + bcrypt
 - **PDF:** pdfkit
 - **Deployment:** Render (frontend and backend as separate services)
@@ -118,6 +119,7 @@ System roles are protected from rename/delete in the Admin Dashboard, while cust
    - `CLIENT_URL` (your frontend origin; `http://localhost:5173` is also allowed for local development)
    - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the initial admin seed when no admin exists
    - `ADMIN_NAME` and `ADMIN_DEPARTMENT` (optional)
+   - `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (optional; both required to enable Redis caching)
    - `PORT` (Render sets this automatically)
 
 ### Frontend (Static Site)

@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { CACHE_TTL_SECONDS, getOrSetCache, touchSession } = require('../utils/cache');
 
 const protect = async (req, res, next) => {
   const header = req.headers.authorization;
@@ -10,7 +11,20 @@ const protect = async (req, res, next) => {
   try {
     const token = header.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
+
+    const sessionActive = await touchSession(decoded.id);
+    if (sessionActive === false) {
+      return res.status(401).json({
+        code: 'SESSION_INACTIVE',
+        message: 'Session expired due to inactivity',
+      });
+    }
+
+    req.user = await getOrSetCache(
+      `session:user:${decoded.id}`,
+      CACHE_TTL_SECONDS,
+      () => User.findById(decoded.id).select('-password'),
+    );
 
     if (!req.user) {
       return res.status(401).json({ message: 'User not found' });

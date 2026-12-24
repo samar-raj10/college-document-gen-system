@@ -1,6 +1,25 @@
 const DocumentRequest = require("../models/DocumentRequest");
 const { getWorkflow } = require("../utils/approvalWorkflows");
 const { generateDocumentPDF } = require("../utils/pdfGenerator");
+const {
+  CACHE_TTL_SECONDS,
+  getOrSetCache,
+  invalidateCacheKeys,
+} = require("../utils/cache");
+
+const getAssignedRequestCacheKeys = (request) => {
+  const roles = new Set([
+    request.assignedToRole,
+    ...(request.workflow || []).map((stage) => stage.role),
+  ]);
+
+  return [
+    "requests:assigned:admin",
+    ...Array.from(roles)
+      .filter(Boolean)
+      .map((role) => `requests:assigned:${role}`),
+  ];
+};
 
 const createRequest = async (req, res) => {
   try {
@@ -23,6 +42,10 @@ const createRequest = async (req, res) => {
       workflow,
     });
 
+    await invalidateCacheKeys(
+      `requests:my:${req.user._id}`,
+      ...getAssignedRequestCacheKeys(docRequest),
+    );
     return res.status(201).json(docRequest);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -31,8 +54,13 @@ const createRequest = async (req, res) => {
 
 const getMyRequests = async (req, res) => {
   try {
-    const requests = await DocumentRequest.find({ student: req.user._id }).sort(
-      { createdAt: -1 },
+    const requests = await getOrSetCache(
+      `requests:my:${req.user._id}`,
+      CACHE_TTL_SECONDS,
+      () =>
+        DocumentRequest.find({ student: req.user._id }).sort({
+          createdAt: -1,
+        }),
     );
     return res.json(requests);
   } catch (error) {
@@ -42,12 +70,17 @@ const getMyRequests = async (req, res) => {
 
 const getApprovedDocuments = async (req, res) => {
   try {
-    const documents = await DocumentRequest.find({
-      student: req.user._id,
-      status: "Approved",
-    })
-      .populate("reviewedBy", "name")
-      .sort({ reviewedAt: -1, updatedAt: -1 });
+    const documents = await getOrSetCache(
+      `requests:vault:${req.user._id}`,
+      CACHE_TTL_SECONDS,
+      () =>
+        DocumentRequest.find({
+          student: req.user._id,
+          status: "Approved",
+        })
+          .populate("reviewedBy", "name")
+          .sort({ reviewedAt: -1, updatedAt: -1 }),
+    );
     return res.json(documents);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -62,9 +95,14 @@ const getAssignedRequests = async (req, res) => {
 
     const filter =
       req.user.role === "admin" ? {} : { assignedToRole: req.user.role };
-    const requests = await DocumentRequest.find(filter)
-      .populate("student", "name email department")
-      .sort({ createdAt: -1 });
+    const requests = await getOrSetCache(
+      `requests:assigned:${req.user.role}`,
+      CACHE_TTL_SECONDS,
+      () =>
+        DocumentRequest.find(filter)
+          .populate("student", "name email department")
+          .sort({ createdAt: -1 }),
+    );
     return res.json(requests);
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -87,6 +125,7 @@ const updateRequestStatus = async (req, res) => {
       return res.status(404).json({ message: "Request not found" });
     }
 
+    const studentId = request.student;
     const userRole = String(req.user.role || "").toLowerCase();
 
     if (!Array.isArray(request.workflow) || request.workflow.length === 0) {
@@ -148,6 +187,11 @@ const updateRequestStatus = async (req, res) => {
       request.status = "Rejected";
       request.assignedToRole = null;
       await request.save();
+      await invalidateCacheKeys(
+        `requests:my:${studentId}`,
+        `requests:vault:${studentId}`,
+        ...getAssignedRequestCacheKeys(request),
+      );
       return res.json(request);
     }
 
@@ -168,6 +212,11 @@ const updateRequestStatus = async (req, res) => {
     }
 
     await request.save();
+    await invalidateCacheKeys(
+      `requests:my:${studentId}`,
+      `requests:vault:${studentId}`,
+      ...getAssignedRequestCacheKeys(request),
+    );
     return res.json(request);
   } catch (error) {
     return res.status(500).json({ message: error.message });

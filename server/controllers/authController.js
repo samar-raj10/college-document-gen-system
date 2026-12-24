@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const { createSession, deleteSession } = require('../utils/cache');
 
 const signToken = (id) => jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
@@ -21,6 +22,8 @@ const signup = async (req, res) => {
       role: 'student',
       department
     });
+
+    await createSession(user._id.toString());
 
     return res.status(201).json({
       token: signToken(user._id),
@@ -45,6 +48,8 @@ const login = async (req, res) => {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
 
+    await createSession(user._id.toString());
+
     return res.json({
       token: signToken(user._id),
       user: { id: user._id, name: user.name, email: user.email, role: user.role, department: user.department }
@@ -58,4 +63,9 @@ const me = async (req, res) => {
   return res.json({ user: req.user });
 };
 
-module.exports = { signup, login, me };
+const logout = async (req, res) => {
+  await deleteSession(req.user._id.toString());
+  return res.json({ message: 'Logged out successfully' });
+};
+
+module.exports = { signup, login, me, logout };
